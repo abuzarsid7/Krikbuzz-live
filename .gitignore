@@ -1,0 +1,10 @@
+node_modules
+.env
+dist
+node_modules/
+.pnp/
+.pnp.cjs
+.next/
+out/
+next-env.d.ts
+build/
