@@ -31,13 +31,16 @@ async function callLLM(systemPrompt: string, userPrompt: string): Promise<string
   }
 
   try {
-    // Support Gemini API keys (AIza...) or OpenAI-compatible keys
-    if (apiKey.startsWith('AIza')) {
+    // Support Google AI Studio / Gemini API keys (AIza... and AQ....)
+    if (apiKey.startsWith('AIza') || apiKey.startsWith('AQ.')) {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
