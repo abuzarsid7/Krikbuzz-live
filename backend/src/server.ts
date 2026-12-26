@@ -18,8 +18,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-server.listen(env.PORT, () => {
-  console.log(`Krikbuzz backend listening on port ${env.PORT}`);
+server.listen(env.PORT, '0.0.0.0', () => {
+  console.log(`Krikbuzz backend listening on 0.0.0.0:${env.PORT}`);
   // PRD Section 9: demo match emits at least one ball every 3 seconds, looping forever
   ballSimulator.start('demo', 3_000);
 });
