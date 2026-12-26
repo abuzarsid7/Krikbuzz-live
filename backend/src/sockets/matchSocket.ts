@@ -143,6 +143,20 @@ class MatchRealtimeHub {
   getSubscriberCount(matchId: string): number {
     return this.rooms.get(matchId)?.size ?? 0;
   }
+
+  getLiveSubscriberCount(matchId: string): number {
+    const room = this.rooms.get(matchId);
+    if (!room) {
+      return 0;
+    }
+    let count = 0;
+    for (const subscriber of room) {
+      if (!subscriber.replaying) {
+        count++;
+      }
+    }
+    return count;
+  }
 }
 
 export const matchHub = new MatchRealtimeHub();

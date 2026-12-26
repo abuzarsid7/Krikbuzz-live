@@ -165,8 +165,16 @@ describe('Step 12 & 14 — Race-free reconnect replay & 50-client fan-out', () =
         }),
       );
 
-      // Give subscriptions a brief tick to finish empty-replay setup
-      await new Promise((r) => setTimeout(r, 300));
+      // Wait deterministically until all 50 clients finish initial replay setup
+      const readyDeadline = Date.now() + 15_000;
+      while (matchHub.getLiveSubscriberCount(RECONNECT_MATCH_ID) < CLIENT_COUNT) {
+        if (Date.now() > readyDeadline) {
+          throw new Error(
+            `Timed out waiting for ${CLIENT_COUNT} live subscribers (got ${matchHub.getLiveSubscriberCount(RECONNECT_MATCH_ID)})`,
+          );
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
 
       const ball10 = await persistBall({
         matchId: RECONNECT_MATCH_ID,
