@@ -25,6 +25,7 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>("6-10");
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -36,14 +37,16 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
   const loadMyPredictions = useCallback(async () => {
     if (!token) {
       setPredictions([]);
+      setLoadError(null);
       return;
     }
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await api.getMyPredictions(matchId, token);
       setPredictions(res.predictions);
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load your predictions.");
     } finally {
       setIsLoading(false);
     }
@@ -113,7 +116,7 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
           </p>
           <Link
             href="/login"
-            className="mt-3 inline-flex rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+            className="mt-3 inline-flex rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
           >
             Log in to predict
           </Link>
@@ -188,6 +191,8 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
             </h3>
             {isLoading && predictions.length === 0 ? (
               <p className="text-xs text-slate-400">Loading predictions...</p>
+            ) : loadError ? (
+              <ErrorBanner message={loadError} onRetry={() => void loadMyPredictions()} />
             ) : predictions.length === 0 ? (
               <EmptyState
                 title="No predictions yet"

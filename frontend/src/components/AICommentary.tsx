@@ -89,7 +89,7 @@ export function AICommentary({ matchId, balls }: AICommentaryProps) {
                 type="button"
                 disabled={isAsking}
                 onClick={() => void submitQuestion(q)}
-                className="rounded-full border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-200 disabled:opacity-50"
+                className="rounded-full border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-200 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
               >
                 {q}
               </button>

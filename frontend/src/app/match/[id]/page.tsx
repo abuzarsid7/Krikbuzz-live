@@ -82,6 +82,13 @@ export default function MatchCentrePage() {
         connectionStatus={connectionStatus}
       />
 
+      {connectionStatus === "offline" && (
+        <ErrorBanner
+          message="Live connection lost. Scores will resync automatically once reconnected."
+          onRetry={retry}
+        />
+      )}
+
       {user?.role === "admin" && (
         <section
           aria-label="Admin simulator controls"
@@ -97,7 +104,7 @@ export default function MatchCentrePage() {
               type="button"
               disabled={simBusy}
               onClick={() => void handleSimulate("once")}
-              className="rounded-lg bg-amber-400 px-2.5 py-1 font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+              className="rounded-lg bg-amber-400 px-2.5 py-1 font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
             >
               Bowl 1 Ball
             </button>
@@ -105,7 +112,7 @@ export default function MatchCentrePage() {
               type="button"
               disabled={simBusy}
               onClick={() => void handleSimulate("start")}
-              className="rounded-lg border border-amber-400/40 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
+              className="rounded-lg border border-amber-400/40 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/20 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
             >
               Start Loop
             </button>
@@ -113,7 +120,7 @@ export default function MatchCentrePage() {
               type="button"
               disabled={simBusy}
               onClick={() => void handleSimulate("stop")}
-              className="rounded-lg border border-rose-400/40 px-2.5 py-1 font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+              className="rounded-lg border border-rose-400/40 px-2.5 py-1 font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300"
             >
               Stop
             </button>
@@ -121,21 +128,37 @@ export default function MatchCentrePage() {
         </section>
       )}
 
-      {/* Mobile-first tab bar */}
+      {/* Mobile-first tab bar with keyboard arrow navigation */}
       <div
         role="tablist"
         aria-label="Match centre sections"
         className="grid grid-cols-5 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1 lg:hidden"
       >
-        {MOBILE_TABS.map((tab) => {
+        {MOBILE_TABS.map((tab, idx) => {
           const selected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              id={`tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const next = MOBILE_TABS[(idx + 1) % MOBILE_TABS.length]!;
+                  setActiveTab(next.id);
+                  document.getElementById(`tab-${next.id}`)?.focus();
+                } else if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  const prev = MOBILE_TABS[(idx - 1 + MOBILE_TABS.length) % MOBILE_TABS.length]!;
+                  setActiveTab(prev.id);
+                  document.getElementById(`tab-${prev.id}`)?.focus();
+                }
+              }}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
                 selected
                   ? "bg-emerald-500 text-slate-950"
@@ -148,17 +171,25 @@ export default function MatchCentrePage() {
         })}
       </div>
 
-      {/* Responsive layout: single active tab on mobile, 2-column grid on desktop */}
+      {/* Responsive layout: single active tab on mobile/tablet, 2-column grid on desktop */}
       <div className="grid gap-4 lg:grid-cols-12">
         <div
           className={`space-y-4 lg:col-span-7 ${
             activeTab === "feed" || activeTab === "ai" ? "block" : "hidden lg:block"
           }`}
         >
-          <div className={activeTab === "feed" ? "block" : "hidden lg:block"}>
+          <div
+            id="panel-feed"
+            aria-labelledby="tab-feed"
+            className={activeTab === "feed" ? "block" : "hidden lg:block"}
+          >
             <BallFeed balls={balls} />
           </div>
-          <div className={activeTab === "ai" ? "block" : "hidden lg:block"}>
+          <div
+            id="panel-ai"
+            aria-labelledby="tab-ai"
+            className={activeTab === "ai" ? "block" : "hidden lg:block"}
+          >
             <AICommentary matchId={matchId} balls={balls} />
           </div>
         </div>
@@ -170,21 +201,33 @@ export default function MatchCentrePage() {
               : "hidden lg:block"
           }`}
         >
-          <div className={activeTab === "predict" ? "block" : "hidden lg:block"}>
+          <div
+            id="panel-predict"
+            aria-labelledby="tab-predict"
+            className={activeTab === "predict" ? "block" : "hidden lg:block"}
+          >
             <Prediction
               matchId={matchId}
               scoreboard={scoreboard}
               leaderboardVersion={leaderboardVersion}
             />
           </div>
-          <div className={activeTab === "chat" ? "block" : "hidden lg:block"}>
+          <div
+            id="panel-chat"
+            aria-labelledby="tab-chat"
+            className={activeTab === "chat" ? "block" : "hidden lg:block"}
+          >
             <Chat
               matchId={matchId}
               messages={chatMessages}
               onMessageSent={appendLocalChat}
             />
           </div>
-          <div className={activeTab === "ranks" ? "block" : "hidden lg:block"}>
+          <div
+            id="panel-ranks"
+            aria-labelledby="tab-ranks"
+            className={activeTab === "ranks" ? "block" : "hidden lg:block"}
+          >
             <Leaderboard
               matchId={matchId}
               refreshVersion={leaderboardVersion}

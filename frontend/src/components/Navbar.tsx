@@ -26,10 +26,11 @@ export function Navbar() {
             <span>Krikbuzz Live</span>
           </Link>
 
-          <div className="hidden items-center gap-1 sm:flex">
+          <div className="flex items-center gap-1">
             <Link
               href="/matches"
-              className={`rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+              aria-current={pathname === "/matches" ? "page" : undefined}
+              className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
                 pathname === "/matches"
                   ? "bg-slate-800 text-white"
                   : "text-slate-300 hover:bg-slate-900 hover:text-white"
@@ -39,7 +40,8 @@ export function Navbar() {
             </Link>
             <Link
               href="/match/demo"
-              className={`rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+              aria-current={pathname === "/match/demo" ? "page" : undefined}
+              className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
                 pathname === "/match/demo"
                   ? "bg-emerald-500/15 text-emerald-300"
                   : "text-slate-300 hover:bg-slate-900 hover:text-white"
