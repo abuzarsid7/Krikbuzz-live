@@ -9,6 +9,15 @@ const app = createApp({ frontendUrl: env.FRONTEND_URL });
 const server = http.createServer(app);
 const realtime = attachRealtimeServers(server, env.FRONTEND_URL);
 
+app.get("/api/health", (req, res) => {
+
+  res.status(200).json({
+    status: "ok",
+    message: "Krikbuzz API is running",
+    timestamp: new Date().toISOString(),
+  });
+});
+
 server.listen(env.PORT, () => {
   console.log(`Krikbuzz backend listening on port ${env.PORT}`);
   // PRD Section 9: demo match emits at least one ball every 3 seconds, looping forever
