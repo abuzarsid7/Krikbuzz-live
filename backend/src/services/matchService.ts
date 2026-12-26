@@ -129,17 +129,24 @@ export async function listMatches(): Promise<MatchSummary[]> {
 
   const summaries: MatchSummary[] = [];
   for (const row of matchesRes.rows) {
-    const scoreboard = await getScoreboardForMatch(row.id, row.current_innings);
-    summaries.push({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-      currentInnings: row.current_innings,
-      lastSeq: row.last_seq,
-      createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString(),
-      scoreboard,
-    });
+    try {
+      const scoreboard = await getScoreboardForMatch(row.id, row.current_innings);
+      summaries.push({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        currentInnings: row.current_innings,
+        lastSeq: row.last_seq,
+        createdAt: row.created_at.toISOString(),
+        updatedAt: row.updated_at.toISOString(),
+        scoreboard,
+      });
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'MATCH_NOT_FOUND') {
+        continue;
+      }
+      throw err;
+    }
   }
   return summaries;
 }
