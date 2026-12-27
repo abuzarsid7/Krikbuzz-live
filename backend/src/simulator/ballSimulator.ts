@@ -2,6 +2,7 @@ import { pool } from '../db/pool.js';
 import { generateAndStoreCommentary } from '../services/aiService.js';
 import { ensureMatchExists, persistBall } from '../services/matchService.js';
 import { lockPredictionsForOver, scorePredictionsForOver } from '../services/predictionService.js';
+import { sendWicketPushNotifications } from '../services/pushService.js';
 import { matchHub } from '../sockets/matchSocket.js';
 import type { BallEvent, ExtraType } from '../types/index.js';
 
@@ -171,6 +172,13 @@ class MatchSimulatorManager {
       void generateAndStoreCommentary(persistedBall).catch((err: unknown) => {
         console.error(`Async commentary generation failed for ${matchId}#${persistedBall.seq}:`, err);
       });
+
+      // Fire-and-forget background Web Push notifications on wickets (never blocks score delivery)
+      if (persistedBall.isWicket) {
+        void sendWicketPushNotifications(persistedBall).catch((err: unknown) => {
+          console.error(`Async wicket push failed for ${matchId}#${persistedBall.seq}:`, err);
+        });
+      }
 
       // Advance simulator state
       if (template.isWicket) {

@@ -14,15 +14,6 @@ const app = createApp({
 const server = http.createServer(app);
 const realtime = attachRealtimeServers(server, env.FRONTEND_URL, env.CORS_ORIGIN);
 
-app.get("/api/health", (req, res) => {
-
-  res.status(200).json({
-    status: "ok",
-    message: "Krikbuzz API is running",
-    timestamp: new Date().toISOString(),
-  });
-});
-
 server.listen(env.PORT, '0.0.0.0', () => {
   console.log(`Krikbuzz backend listening on 0.0.0.0:${env.PORT}`);
   void ensureBootstrapAdmin()

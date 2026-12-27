@@ -1,6 +1,6 @@
 # Krikbuzz Live — System Architecture
 
-This document describes the implemented architecture of **Krikbuzz Live**, covering system components, PostgreSQL data model, REST & WebSocket API contracts, atomic ball sequencing, race-free reconnect replay, AI safety guardrails, and scaling analysis at 100,000 concurrent fans.
+This document describes the implemented architecture of **Krikbuzz Live**, covering system components, PostgreSQL data model, REST & WebSocket API contracts, atomic ball sequencing, race-free reconnect replay, AI safety guardrails, design trade-offs, and scaling analysis at 100,000 concurrent fans.
 
 ---
 
@@ -77,6 +77,7 @@ Defined idempotently in `backend/src/db/schema.sql`:
 | `predictions` | `id` (UUID PK), `match_id`, `user_id`, `innings`, `over_number`, `bucket` (`0-5` \| `6-10` \| `11+`), `status` (`open` \| `locked` \| `scored`), `points`, `created_at` | `UNIQUE (match_id, user_id, innings, over_number)`, `INDEX (match_id, user_id, points)`, `INDEX (match_id, innings, over_number, status)` |
 | `chat_messages` | `id` (UUID PK), `match_id`, `user_id`, `text`, `moderation_status` (`approved` \| `rejected` \| `pending`), `created_at` | `INDEX (match_id, created_at DESC)` |
 | `commentary` | `id` (BIGSERIAL PK), `match_id`, `ball_seq`, `text`, `created_at` | `UNIQUE (match_id, ball_seq)`, `FOREIGN KEY (match_id, ball_seq) REFERENCES balls(match_id, seq)` |
+| `push_subscriptions` | `id` (UUID PK), `match_id`, `user_id` (nullable), `endpoint`, `p256dh`, `auth`, `created_at` | `UNIQUE (match_id, endpoint)`, `INDEX (match_id)` |
 
 ---
 
@@ -100,6 +101,14 @@ Defined idempotently in `backend/src/db/schema.sql`:
 | `POST` | `/api/matches/:id/chat` | Bearer | `{ text }` | `201 { message }` (`400`, `401`, `404`, `422`, `429`) |
 | `POST` | `/api/matches/:id/ask` | Bearer | `{ question }` | `200 { answer }` (`400`, `401`, `404`) |
 | `POST` | `/api/matches/:id/simulate` | Bearer + `admin` | `{ action?: "start" \| "stop" \| "once", intervalMs? }` | `200 { status, matchId, ball? }` (`401`, `403`, `404`) |
+| `GET` | `/api/admin/users` | Bearer + `admin` | — | `200 { users }` (`401`, `403`) |
+| `PATCH` | `/api/admin/users/:id/role` | Bearer + `admin` | `{ role: "fan" \| "admin" }` | `200 { user }` (`400`, `401`, `403`, `404`) |
+| `POST` | `/api/admin/matches` | Bearer + `admin` | `{ id, title, status? }` | `201 { match }` (`400`, `401`, `403`, `409`) |
+| `PATCH` | `/api/admin/matches/:id` | Bearer + `admin` | `{ title?, status? }` | `200 { match }` (`400`, `401`, `403`, `404`) |
+| `DELETE` | `/api/admin/matches/:id` | Bearer + `admin` | — | `200 { deleted: true, matchId }` (`400`, `401`, `403`, `404`) |
+| `GET` | `/api/push/vapid-public-key` | Public | — | `200 { enabled, publicKey }` |
+| `POST` | `/api/push/subscribe` | Optional Bearer | `{ matchId, subscription: { endpoint, keys: { p256dh, auth } } }` | `201 { subscribed: true, matchId, webPushEnabled }` (`400`, `404`) |
+| `POST` | `/api/push/unsubscribe` | Public | `{ endpoint, matchId? }` | `200 { unsubscribed: true }` (`400`) |
 
 All error responses share a consistent JSON envelope: `{ "error": "<message>", "code": "<ERROR_CODE>", "details"?: ... }`.
 
@@ -171,7 +180,21 @@ On the frontend (`useMatchFeed`), incoming ball events are merged into a `seq`-i
 
 ---
 
-## 7. Scaling Analysis: What Breaks First at 100,000 Fans?
+## 7. Design Trade-offs
+
+| Decision | Chosen Approach | Alternative Considered | Trade-off & Rationale |
+| --- | --- | --- | --- |
+| **Source of truth & sequencing** | PostgreSQL `balls` table with atomic `matches.last_seq` row lock in a transaction | In-memory event log or MongoDB document updates | Adds a few milliseconds of DB write latency per ball, but guarantees ACID durability, strictly gapless per-match `seq` under concurrency, and relational integrity for predictions, commentary, and chat. |
+| **Persist-before-broadcast** | Commit ball to PostgreSQL before calling `matchHub.broadcastBall()` | Optimistic broadcast before DB write | Slightly higher end-to-end delivery latency (~5–20 ms), but eliminates phantom balls on DB failure and ensures every broadcast `seq` is immediately replayable on reconnect. |
+| **Scoreboard calculation** | Pure deterministic derivation (`calculateScoreboard`) from `balls` rows | Persisted mutable `runs`/`wickets`/`overs` counters on `matches` | Extra read query per summary request, but completely eliminates counter drift, double-counting bugs, and base-6 legal-over reconciliation errors. Can be cached in Redis at high scale without changing the write path. |
+| **Realtime transport** | Native WebSocket hub (`/ws?matchId=<id>&since=<seq>`) + Socket.IO compatibility | Server-Sent Events (SSE) or HTTP polling | More connection lifecycle code (buffered replay + upgrade auth), but satisfies the exact `/ws` contract verbatim, keeps fan-out well under 1s at 50+ concurrent clients, and supports bidirectional events cleanly. |
+| **AI isolation & fallback** | Async fire-and-forget commentary + 5s `AbortSignal.timeout` + deterministic grounded fallbacks | Synchronous LLM call on ball ingestion or hard dependency on external LLM | Commentary may appear ~0.5–2s after the ball event (and falls back to concise template phrasing if the LLM key is absent/slow), but live score delivery is never blocked and the app remains 100% functional offline or under API rate limits. |
+| **Chat moderation** | Hybrid instant regex filter + optional LLM check (`ALLOW`/`REJECT`) | LLM-only moderation | Deterministic rules may miss nuanced sarcasm when no LLM key is configured, but obvious profanity/slurs/threats are blocked in `< 1 ms` with zero external latency or cost. |
+| **Rate limiter & simulator state** | In-memory sliding-window map (`chatRateLimiter`) and embedded `ballSimulator` | Redis rate limiter + separate worker service | Zero extra infrastructure dependencies for single-instance deployment and fast local setup, at the cost of requiring Redis + leader election before scaling horizontally across multiple backend instances (detailed below). |
+
+---
+
+## 8. Scaling Analysis: What Breaks First at 100,000 Fans?
 
 Running a single Node.js instance with PostgreSQL handles hundreds to a few thousand fans comfortably, but at **100,000 concurrent fans** on a single match, failures cascade in a predictable order:
 

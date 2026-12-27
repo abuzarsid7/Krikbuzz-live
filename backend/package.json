@@ -13,12 +13,14 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "admin:seed": "tsx src/db/seedAdmin.ts",
     "admin:promote": "tsx src/db/seedAdmin.ts",
+    "vapid:generate": "node --input-type=module -e \"import * as webpush from 'web-push'; const k = webpush.generateVAPIDKeys(); console.log('VAPID_PUBLIC_KEY=' + k.publicKey + '\\nVAPID_PRIVATE_KEY=' + k.privateKey);\"",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@types/web-push": "^3.6.4",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -27,6 +29,7 @@
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4",
+    "web-push": "^4.0.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

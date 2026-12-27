@@ -181,4 +181,28 @@ export const api = {
       `/api/admin/matches/${encodeURIComponent(matchId)}`,
       { method: "DELETE", token },
     ),
+
+  getVapidPublicKey: () =>
+    apiRequest<{ enabled: boolean; publicKey: string | null }>("/api/push/vapid-public-key"),
+
+  subscribePush: (
+    data: {
+      matchId: string;
+      subscription: {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+      };
+    },
+    token?: string | null,
+  ) =>
+    apiRequest<{ subscribed: boolean; matchId: string; webPushEnabled: boolean }>(
+      "/api/push/subscribe",
+      { method: "POST", token, body: data },
+    ),
+
+  unsubscribePush: (data: { endpoint: string; matchId?: string }) =>
+    apiRequest<{ unsubscribed: boolean }>("/api/push/unsubscribe", {
+      method: "POST",
+      body: data,
+    }),
 };

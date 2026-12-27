@@ -76,7 +76,18 @@ CREATE TABLE IF NOT EXISTS commentary (
   FOREIGN KEY (match_id, ball_seq) REFERENCES balls(match_id, seq) ON DELETE CASCADE
 );
 
--- Indexes for replay, scoreboard, chat chronology, and leaderboard queries
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (match_id, endpoint)
+);
+
+-- Indexes for replay, scoreboard, chat chronology, leaderboard, and push queries
 CREATE INDEX IF NOT EXISTS idx_balls_match_seq
   ON balls (match_id, seq);
 
@@ -91,6 +102,9 @@ CREATE INDEX IF NOT EXISTS idx_predictions_match_leaderboard
 
 CREATE INDEX IF NOT EXISTS idx_predictions_match_over_status
   ON predictions (match_id, innings, over_number, status);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_match
+  ON push_subscriptions (match_id);
 
 -- Ensure the always-live demo match exists
 INSERT INTO matches (id, title, status, current_innings)

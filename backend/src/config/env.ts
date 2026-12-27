@@ -55,6 +55,10 @@ const envSchema = z
         message: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs',
       }),
     AI_PROVIDER_API_KEY: z.string().optional().default(''),
+    AI_PROVIDER_MODEL: z.string().trim().optional().default(''),
+    VAPID_PUBLIC_KEY: z.string().trim().optional().default(''),
+    VAPID_PRIVATE_KEY: z.string().trim().optional().default(''),
+    VAPID_SUBJECT: z.string().trim().optional().default('mailto:admin@krikbuzz.local'),
     ADMIN_NAME: z.string().trim().min(1).max(100).optional().default('Admin'),
     ADMIN_EMAIL: z
       .string()

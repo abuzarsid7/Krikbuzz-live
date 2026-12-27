@@ -11,6 +11,7 @@ import { chatRouter } from './routes/chat.js';
 import { leaderboardRouter } from './routes/leaderboard.js';
 import { matchesRouter } from './routes/matches.js';
 import { predictionsRouter } from './routes/predictions.js';
+import { pushRouter } from './routes/push.js';
 
 export { normalizeOrigin, parseAllowedOrigins };
 
@@ -47,6 +48,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/matches/:id/leaderboard', leaderboardRouter);
   app.use('/api/matches/:id/chat', chatRouter);
   app.use('/api/matches/:id/ask', aiRouter);
+  app.use('/api/push', pushRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

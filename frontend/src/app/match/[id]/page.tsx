@@ -56,7 +56,7 @@ export default function MatchCentrePage() {
     appendLocalChat,
   } = useMatchFeed(matchId, token, handleLiveBall);
 
-  const wicketAlerts = useWicketNotifications(matchId, match?.title);
+  const wicketAlerts = useWicketNotifications(matchId, match?.title, token);
 
   useEffect(() => {
     notifyWicketRef.current = wicketAlerts.notifyIfWicket;

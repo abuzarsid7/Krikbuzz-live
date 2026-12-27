@@ -5,7 +5,10 @@ import { matchHub } from '../sockets/matchSocket.js';
 import type { BallEvent } from '../types/index.js';
 import { ensureMatchExists, getScoreboardForMatch } from './matchService.js';
 
-const AI_TIMEOUT_MS = 5_000;
+const AI_TIMEOUT_MS = 8_000;
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 export const askSchema = z.object({
   question: z.string().trim().min(1, 'Question is required').max(500, 'Question is too long'),
@@ -31,10 +34,47 @@ async function callLLM(systemPrompt: string, userPrompt: string): Promise<string
   }
 
   try {
-    // Support Google AI Studio / Gemini API keys (AIza... and AQ....)
+    // 1. Groq (OpenAI-compatible API, keys start with gsk_)
+    if (apiKey.startsWith('gsk_')) {
+      const model = env.AI_PROVIDER_MODEL || DEFAULT_GROQ_MODEL;
+      const body: Record<string, unknown> = {
+        model,
+        temperature: 0.2,
+        max_completion_tokens: 512,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      };
+
+      // Reasoning models like openai/gpt-oss-120b support reasoning_effort; use 'low' for fast, concise responses
+      if (model.includes('gpt-oss')) {
+        body.reasoning_effort = 'low';
+      }
+
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        return null;
+      }
+      const data = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string | null } }>;
+      };
+      return data.choices?.[0]?.message?.content?.trim() || null;
+    }
+
+    // 2. Google AI Studio / Gemini API keys (AIza... and AQ....)
     if (apiKey.startsWith('AIza') || apiKey.startsWith('AQ.')) {
+      const model = env.AI_PROVIDER_MODEL || DEFAULT_GEMINI_MODEL;
       const response = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
           headers: {
@@ -55,9 +95,11 @@ async function callLLM(systemPrompt: string, userPrompt: string): Promise<string
       const data = (await response.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-      return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
+      return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
     }
 
+    // 3. OpenAI (sk-...)
+    const model = env.AI_PROVIDER_MODEL || DEFAULT_OPENAI_MODEL;
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -65,7 +107,7 @@ async function callLLM(systemPrompt: string, userPrompt: string): Promise<string
         authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model,
         temperature: 0.2,
         max_tokens: 160,
         messages: [
@@ -79,9 +121,9 @@ async function callLLM(systemPrompt: string, userPrompt: string): Promise<string
       return null;
     }
     const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string | null } }>;
     };
-    return data.choices?.[0]?.message?.content?.trim() ?? null;
+    return data.choices?.[0]?.message?.content?.trim() || null;
   } catch {
     // AI outages or timeouts must never crash or block live match functionality
     return null;
