@@ -46,8 +46,8 @@ krikbuzz-live/
 │   ├── tests/                # Unit, DB, API contract, sequencing, reconnect & realtime tests
 │   └── .env.example
 ├── docs/
-│   ├── ARCHITECTURE.md       # System architecture, data model, API contract & guardrails
 │   └── Krikbuzz_Live_PRD_and_Build_Guide.md
+├── ARCHITECTURE.md           # System architecture, data model, API contract, guardrails & scaling
 └── README.md
 ```
 
@@ -161,5 +161,5 @@ npm run build
 
 ## Documentation
 
-- [Architecture Specification](docs/ARCHITECTURE.md)
+- [Architecture Specification](ARCHITECTURE.md)
 - [PRD & Build Guide](docs/Krikbuzz_Live_PRD_and_Build_Guide.md)

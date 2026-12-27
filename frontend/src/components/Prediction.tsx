@@ -1,10 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "@/api/client";
 import { useAuth } from "@/features/auth/AuthContext";
+import {
+  buildMatchReturnPath,
+  consumePendingAction,
+  savePendingAction,
+} from "@/lib/authRedirect";
 import type { PredictionBucket, PredictionRecord, ScoreboardData } from "@/types";
+import { AuthPrompt } from "./AuthPrompt";
 import { EmptyState, ErrorBanner } from "./StatusStates";
 
 interface PredictionProps {
@@ -22,7 +27,10 @@ const BUCKETS: Array<{ value: PredictionBucket; label: string; hint: string }> =
 export function Prediction({ matchId, scoreboard, leaderboardVersion }: PredictionProps) {
   const { user, token } = useAuth();
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
-  const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>("6-10");
+  const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>(
+    () => consumePendingAction(matchId, "predict")?.bucket ?? "6-10",
+  );
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -97,7 +105,11 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!user || !token) {
+      savePendingAction({ type: "predict", matchId, bucket: selectedBucket });
+      setShowAuthPrompt(true);
+      return;
+    }
     setError(null);
     setSuccessMsg(null);
     setIsSubmitting(true);
@@ -141,16 +153,58 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
       </div>
 
       {!user || !token ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center">
-          <p className="text-xs text-slate-300">
-            Sign in to submit one prediction per over and climb the leaderboard.
-          </p>
-          <Link
-            href="/login"
-            className="mt-3 inline-flex rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
-          >
-            Log in to predict
-          </Link>
+        <div className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <fieldset>
+              <legend className="sr-only">Choose runs bucket for next over</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {BUCKETS.map((bucket) => {
+                  const active = selectedBucket === bucket.value;
+                  return (
+                    <button
+                      key={bucket.value}
+                      type="button"
+                      onClick={() => setSelectedBucket(bucket.value)}
+                      aria-pressed={active}
+                      className={`rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                        active
+                          ? "border-emerald-400 bg-emerald-500/15 text-white"
+                          : "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="font-mono text-xs font-bold">{bucket.label}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">{bucket.hint}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+            >
+              Lock In {selectedBucket} Runs
+            </button>
+          </form>
+
+          {showAuthPrompt ? (
+            <AuthPrompt
+              message={`Sign in or create an account to lock in your ${selectedBucket} runs prediction for Over ${targetOver + 1}.`}
+              nextPath={buildMatchReturnPath(matchId, "predict")}
+              onBeforeNavigate={() =>
+                savePendingAction({ type: "predict", matchId, bucket: selectedBucket })
+              }
+            />
+          ) : (
+            <AuthPrompt
+              message="Sign in to submit one prediction per over and climb the leaderboard."
+              nextPath={buildMatchReturnPath(matchId, "predict")}
+              onBeforeNavigate={() =>
+                savePendingAction({ type: "predict", matchId, bucket: selectedBucket })
+              }
+            />
+          )}
         </div>
       ) : (
         <>

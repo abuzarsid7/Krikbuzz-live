@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ApiError, api } from "@/api/client";
 import { AICommentary } from "@/components/AICommentary";
@@ -25,7 +25,15 @@ const MOBILE_TABS: Array<{ id: MobileTab; label: string }> = [
 
 export default function MatchCentrePage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const matchId = params?.id ?? "demo";
+  const initialAction = searchParams.get("action");
+  const initialTab: MobileTab =
+    initialAction === "predict" || initialAction === "chat"
+      ? initialAction
+      : initialAction === "ask"
+        ? "ai"
+        : "feed";
   const { user, token } = useAuth();
   const {
     match,
@@ -40,7 +48,7 @@ export default function MatchCentrePage() {
     appendLocalChat,
   } = useMatchFeed(matchId, token);
 
-  const [activeTab, setActiveTab] = useState<MobileTab>("feed");
+  const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
   const [simStatus, setSimStatus] = useState<string | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);

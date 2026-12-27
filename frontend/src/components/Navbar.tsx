@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/features/auth/AuthContext";
+import { buildAuthUrl } from "@/lib/authRedirect";
 
 export function Navbar() {
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
+  const loginHref = buildAuthUrl("login", pathname || "/match/demo");
+  const signupHref = buildAuthUrl("signup", pathname || "/match/demo");
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
@@ -89,13 +92,13 @@ export function Navbar() {
           ) : (
             <>
               <Link
-                href="/login"
+                href={loginHref}
                 className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-900 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
               >
                 Log in
               </Link>
               <Link
-                href="/signup"
+                href={signupHref}
                 className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
               >
                 Sign up

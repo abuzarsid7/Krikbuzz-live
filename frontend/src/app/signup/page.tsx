@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { ApiError } from "@/api/client";
-import { ErrorBanner } from "@/components/StatusStates";
+import { ErrorBanner, LoadingCard } from "@/components/StatusStates";
 import { useAuth } from "@/features/auth/AuthContext";
+import { buildAuthUrl, sanitizeRedirectPath } from "@/lib/authRedirect";
 
-export default function SignupPage() {
+function SignupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/match/demo");
+  const loginHref = buildAuthUrl("login", nextPath);
+
   const { signup } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,7 +27,7 @@ export default function SignupPage() {
     setIsSubmitting(true);
     try {
       await signup(name.trim(), email.trim(), password);
-      router.push("/match/demo");
+      router.push(nextPath);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -109,10 +114,18 @@ export default function SignupPage() {
 
       <p className="mt-4 text-center text-xs text-slate-400">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-emerald-400 hover:underline">
+        <Link href={loginHref} className="font-semibold text-emerald-400 hover:underline">
           Log in
         </Link>
       </p>
     </section>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={<LoadingCard label="Loading sign up..." />}>
+      <SignupForm />
+    </Suspense>
   );
 }

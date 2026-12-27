@@ -1,6 +1,6 @@
 # Krikbuzz Live — System Architecture
 
-This document describes the implemented architecture of **Krikbuzz Live**, covering system components, PostgreSQL data model, REST & WebSocket API contracts, atomic ball sequencing, race-free reconnect replay, and AI safety guardrails.
+This document describes the implemented architecture of **Krikbuzz Live**, covering system components, PostgreSQL data model, REST & WebSocket API contracts, atomic ball sequencing, race-free reconnect replay, AI safety guardrails, and scaling analysis at 100,000 concurrent fans.
 
 ---
 
@@ -168,3 +168,29 @@ On the frontend (`useMatchFeed`), incoming ball events are merged into a `seq`-i
    - Instant deterministic regex filter blocks profanity, slurs, harassment, and threats immediately (even offline).
    - Optional LLM moderation check (`ALLOW` / `REJECT`) provides a second layer with safe timeout handling.
    - Rejected messages are logged with `moderation_status = 'rejected'`, never broadcast, excluded from `GET /api/matches/:id/chat`, and return HTTP `422`.
+
+---
+
+## 7. Scaling Analysis: What Breaks First at 100,000 Fans?
+
+Running a single Node.js instance with PostgreSQL handles hundreds to a few thousand fans comfortably, but at **100,000 concurrent fans** on a single match, failures cascade in a predictable order:
+
+1. **First to break — Single-process WebSocket fan-out, sockets & memory (`MatchRealtimeHub`)**
+   - **Why**: Default OS file-descriptor limits (`ulimit -n`, often 1,024–65,536) reject new TCP/WS connections well before 100k. Even with tuned kernel limits, iterating over 100,000 sockets in one Node.js event loop and running `JSON.stringify(payload)` per subscriber (currently done inside `sendJson` per client) saturates CPU and stalls the event loop past the `< 1s` delivery SLA, while slow mobile clients cause outbound TCP buffer backpressure and OOM crashes.
+   - **Fix**: Pre-serialize each broadcast frame once per ball/event, horizontally scale stateless WebSocket edge nodes (e.g., 10–20 instances at ~5k–10k connections each) behind a Layer-4/WebSocket load balancer, and fan out events across instances via **Redis Pub/Sub** (or Redis Streams). Drop/disconnect slow consumers whose `ws.bufferedAmount` exceeds a cap (they recover cleanly via `since=<seq>`).
+
+2. **Second to break — PostgreSQL connection pool & reconnect thundering herd**
+   - **Why**: Every WebSocket connect/reconnect runs `getBallsSince()` directly against PostgreSQL, and `GET /api/matches` + `GET /api/matches/:id/leaderboard` recompute aggregates per request. If a brief network blip disconnects 20,000–100,000 mobile clients at once, their simultaneous reconnects exhaust PostgreSQL's connection pool (`pg` default max 10–20) and CPU.
+   - **Fix**: Cache the recent ball ring-buffer (e.g., last 200 balls / current innings) in **Redis** (or an in-process LRU populated from Redis Streams) so reconnect replays never hit PostgreSQL for recent `seq` values; cache `GET /api/matches` and `GET /api/matches/:id/leaderboard` with short TTLs (1–3s) or event-driven invalidation; put **PgBouncer** in transaction-pooling mode in front of PostgreSQL and add read replicas; add jitter to client reconnect backoff.
+
+3. **Third to break — Over-end prediction scoring & leaderboard refresh spike**
+   - **Why**: At the end of an over, `scorePredictionsForOver()` locks and updates every prediction row inside a single transaction, then broadcasts `{ type: "leaderboard" }`, prompting up to 100,000 clients to call `GET /api/matches/:id/leaderboard` simultaneously.
+   - **Fix**: Batch prediction scoring in a background worker/queue, maintain top-N rankings in a **Redis Sorted Set (`ZINCRBY` / `ZREVRANGE`)**, and push the top-50 leaderboard snapshot directly inside the broadcast event (or serve it from a CDN/Redis cache) instead of triggering 100k REST refetches.
+
+4. **Fourth to break — In-memory state when scaling horizontally (Rate Limiter & Simulator)**
+   - **Why**: `chatRateLimiter` stores sliding-window timestamps in a process-local `Map` (allowing users to bypass the 5 msgs/10s limit across instances), and `ballSimulator` starts on every server boot (causing duplicate ball emissions if multiple backend instances run).
+   - **Fix**: Move chat rate limiting to **Redis** (sliding window via `ZSET` or Lua token bucket), and isolate the ball simulator into a dedicated singleton worker process (or guard it with a Redis/PostgreSQL advisory leader lock).
+
+5. **Fifth to break — External LLM provider rate limits & chat fan-out**
+   - **Why**: Ball commentary only runs once per ball (constant load regardless of fan count), so it scales cleanly. However, **per-user** LLM calls (`POST /chat` moderation and `POST /ask`) scale linearly with active fans and will quickly hit Gemini/OpenAI RPM/TPM quotas.
+   - **Fix**: Keep the fast deterministic moderation filter on the hot path, cache common "Ask the match" answers per `(matchId, lastSeq, normalizedQuestion)` in Redis, apply per-user rate limits to `/ask`, and degrade gracefully to the deterministic fact-based responder when LLM quotas are saturated.

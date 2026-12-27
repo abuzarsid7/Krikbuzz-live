@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { ApiError } from "@/api/client";
-import { ErrorBanner } from "@/components/StatusStates";
+import { ErrorBanner, LoadingCard } from "@/components/StatusStates";
 import { useAuth } from "@/features/auth/AuthContext";
+import { buildAuthUrl, sanitizeRedirectPath } from "@/lib/authRedirect";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/match/demo");
+  const signupHref = buildAuthUrl("signup", nextPath);
+
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +26,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.push("/match/demo");
+      router.push(nextPath);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -90,10 +95,18 @@ export default function LoginPage() {
 
       <p className="mt-4 text-center text-xs text-slate-400">
         New to Krikbuzz Live?{" "}
-        <Link href="/signup" className="font-semibold text-emerald-400 hover:underline">
+        <Link href={signupHref} className="font-semibold text-emerald-400 hover:underline">
           Create an account
         </Link>
       </p>
     </section>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoadingCard label="Loading login..." />}>
+      <LoginForm />
+    </Suspense>
   );
 }
