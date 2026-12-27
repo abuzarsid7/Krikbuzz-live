@@ -7,6 +7,7 @@ import type {
   PredictionBucket,
   PredictionRecord,
   PublicUser,
+  UserRole,
 } from "@/types";
 
 export { API_BASE_URL };
@@ -144,5 +145,40 @@ export const api = {
     apiRequest<{ status: string; matchId: string; ball?: BallEvent | null }>(
       `/api/matches/${encodeURIComponent(matchId)}/simulate`,
       { method: "POST", token, body: { action } },
+    ),
+
+  adminListUsers: (token: string) =>
+    apiRequest<{ users: PublicUser[] }>("/api/admin/users", { token }),
+
+  adminUpdateUserRole: (token: string, userId: string, role: UserRole) =>
+    apiRequest<{ user: PublicUser }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/role`,
+      { method: "PATCH", token, body: { role } },
+    ),
+
+  adminCreateMatch: (
+    token: string,
+    data: { id: string; title: string; status: "upcoming" | "live" | "completed" },
+  ) =>
+    apiRequest<{ match: MatchSummary }>("/api/admin/matches", {
+      method: "POST",
+      token,
+      body: data,
+    }),
+
+  adminUpdateMatch: (
+    token: string,
+    matchId: string,
+    data: { title?: string; status?: "upcoming" | "live" | "completed" },
+  ) =>
+    apiRequest<{ match: MatchSummary }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}`,
+      { method: "PATCH", token, body: data },
+    ),
+
+  adminDeleteMatch: (token: string, matchId: string) =>
+    apiRequest<{ deleted: boolean; matchId: string }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}`,
+      { method: "DELETE", token },
     ),
 };

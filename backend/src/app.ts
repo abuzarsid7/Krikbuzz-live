@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import helmet from 'helmet';
 import { createOriginValidator, normalizeOrigin, parseAllowedOrigins } from './config/cors.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { adminRouter } from './routes/admin.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
@@ -40,6 +41,7 @@ export function createApp(options: AppOptions = {}): Express {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api/matches', matchesRouter);
   app.use('/api/matches/:id/predictions', predictionsRouter);
   app.use('/api/matches/:id/leaderboard', leaderboardRouter);

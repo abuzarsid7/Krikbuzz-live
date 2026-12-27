@@ -30,8 +30,30 @@ export function Leaderboard({ matchId, refreshVersion }: LeaderboardProps) {
   }, [matchId]);
 
   useEffect(() => {
-    void fetchLeaderboard();
-  }, [fetchLeaderboard, refreshVersion]);
+    let active = true;
+    api
+      .getLeaderboard(matchId)
+      .then((res) => {
+        if (active) {
+          setEntries(res.leaderboard);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load leaderboard");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [matchId, refreshVersion]);
 
   return (
     <section

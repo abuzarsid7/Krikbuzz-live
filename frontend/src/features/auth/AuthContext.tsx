@@ -36,15 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_STORAGE_KEY) : null;
 
     if (!savedToken) {
-      setIsLoading(false);
-      return;
+      void Promise.resolve().then(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+      return () => {
+        active = false;
+      };
     }
 
-    setToken(savedToken);
     api
       .me(savedToken)
       .then(({ user: hydrated }) => {
         if (active) {
+          setToken(savedToken);
           setUser(hydrated);
         }
       })

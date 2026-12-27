@@ -8,8 +8,11 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/db/migrate.ts",
+    "admin:seed": "tsx src/db/seedAdmin.ts",
+    "admin:promote": "tsx src/db/seedAdmin.ts",
     "test": "tsx --test tests/**/*.test.ts"
   },
   "keywords": [],

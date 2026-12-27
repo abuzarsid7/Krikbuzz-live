@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pool } from './db/pool.js';
+import { ensureBootstrapAdmin } from './services/adminService.js';
 import { ballSimulator } from './simulator/ballSimulator.js';
 import { attachRealtimeServers } from './sockets/matchSocket.js';
 
@@ -24,6 +25,15 @@ app.get("/api/health", (req, res) => {
 
 server.listen(env.PORT, '0.0.0.0', () => {
   console.log(`Krikbuzz backend listening on 0.0.0.0:${env.PORT}`);
+  void ensureBootstrapAdmin()
+    .then((admin) => {
+      if (admin) {
+        console.log(`Bootstrap admin ready: ${admin.email}`);
+      }
+    })
+    .catch((err: unknown) => {
+      console.error('Failed to bootstrap admin account:', err);
+    });
   // PRD Section 9: demo match emits at least one ball every 3 seconds, looping forever
   ballSimulator.start('demo', 3_000);
 });

@@ -49,6 +49,19 @@ export function Navbar() {
             >
               Live Demo
             </Link>
+            {user?.role === "admin" && (
+              <Link
+                href="/admin"
+                aria-current={pathname === "/admin" ? "page" : undefined}
+                className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
+                  pathname === "/admin"
+                    ? "bg-amber-500/15 text-amber-300"
+                    : "text-amber-200/80 hover:bg-slate-900 hover:text-amber-200"
+                }`}
+              >
+                Admin
+              </Link>
+            )}
           </div>
         </div>
 

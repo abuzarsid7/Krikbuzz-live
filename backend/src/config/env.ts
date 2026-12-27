@@ -55,6 +55,23 @@ const envSchema = z
         message: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs',
       }),
     AI_PROVIDER_API_KEY: z.string().optional().default(''),
+    ADMIN_NAME: z.string().trim().min(1).max(100).optional().default('Admin'),
+    ADMIN_EMAIL: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .optional()
+      .default('')
+      .refine((v) => v === '' || z.string().email().safeParse(v).success, {
+        message: 'ADMIN_EMAIL must be a valid email address',
+      }),
+    ADMIN_PASSWORD: z
+      .string()
+      .optional()
+      .default('')
+      .refine((v) => v === '' || v.length >= 6, {
+        message: 'ADMIN_PASSWORD must be at least 6 characters',
+      }),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== 'production') {

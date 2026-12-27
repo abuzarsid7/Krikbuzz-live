@@ -25,8 +25,30 @@ export default function MatchesPage() {
   }, []);
 
   useEffect(() => {
-    void loadMatches();
-  }, [loadMatches]);
+    let active = true;
+    api
+      .listMatches()
+      .then((res) => {
+        if (active) {
+          setMatches(res.matches);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load matches");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <section aria-label="Live matches" className="space-y-4">

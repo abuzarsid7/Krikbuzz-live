@@ -125,14 +125,14 @@ export function useMatchFeed(matchId: string, token: string | null): UseMatchFee
   }, []);
 
   const retry = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
     setReloadKey((k) => k + 1);
   }, []);
 
   // 1. Initial REST hydration (match + balls + chat)
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
-    setError(null);
     lastSeqRef.current = 0;
 
     Promise.all([
@@ -142,6 +142,7 @@ export function useMatchFeed(matchId: string, token: string | null): UseMatchFee
     ])
       .then(([matchRes, ballsRes, chatRes]) => {
         if (!active) return;
+        setError(null);
         setMatch(matchRes.match);
         setBalls(ballsRes.balls);
         const latest = ballsRes.balls[ballsRes.balls.length - 1];

@@ -53,15 +53,46 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
   }, [matchId, token]);
 
   useEffect(() => {
-    void loadMyPredictions();
-  }, [loadMyPredictions, leaderboardVersion, targetOver]);
+    if (!token) {
+      return;
+    }
+
+    let active = true;
+    api
+      .getMyPredictions(matchId, token)
+      .then((res) => {
+        if (active) {
+          setPredictions(res.predictions);
+          setLoadError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : "Could not load your predictions.");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [matchId, token, leaderboardVersion, targetOver]);
+
+  const visiblePredictions = useMemo(
+    () => (token ? predictions : []),
+    [token, predictions],
+  );
 
   const existingForTarget = useMemo(
     () =>
-      predictions.find(
+      visiblePredictions.find(
         (p) => p.innings === targetInnings && p.over === targetOver,
       ) ?? null,
-    [predictions, targetInnings, targetOver],
+    [visiblePredictions, targetInnings, targetOver],
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -189,18 +220,18 @@ export function Prediction({ matchId, scoreboard, leaderboardVersion }: Predicti
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               Your Predictions
             </h3>
-            {isLoading && predictions.length === 0 ? (
+            {isLoading && visiblePredictions.length === 0 ? (
               <p className="text-xs text-slate-400">Loading predictions...</p>
             ) : loadError ? (
               <ErrorBanner message={loadError} onRetry={() => void loadMyPredictions()} />
-            ) : predictions.length === 0 ? (
+            ) : visiblePredictions.length === 0 ? (
               <EmptyState
                 title="No predictions yet"
                 description="Pick a runs bucket above before the next over begins."
               />
             ) : (
               <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                {predictions.map((p) => (
+                {visiblePredictions.map((p) => (
                   <li
                     key={p.id}
                     className="flex items-center justify-between rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2 text-xs"
