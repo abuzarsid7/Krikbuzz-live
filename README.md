@@ -2,6 +2,12 @@
 
 A real-time, mobile-first cricket match centre with a persisted ball-by-ball event stream, live WebSocket delivery with gapless reconnect replay, over-by-over predictions, a live leaderboard, rate-limited & moderated fan chat, grounded AI ball commentary, and an "Ask the match" assistant.
 
+## Live Deployment
+
+- **Frontend (Vercel)**: https://krikbuzz-frontend-liard.vercel.app/
+- **Backend API & WebSocket (Railway)**: https://krikbuzz-live-production-eef119a9.up.railway.app
+- **Health Check**: https://krikbuzz-live-production-eef119a9.up.railway.app/api/health
+
 ## Key Features
 
 - **Authoritative Live Feed & Scoreboard**: PostgreSQL-persisted ball stream with atomic per-match sequence numbers (`seq`). Scoreboard (runs, wickets, base-6 legal overs, run rate) is deterministically derived from legal and extra deliveries.
@@ -100,14 +106,16 @@ NEXT_PUBLIC_WS_URL=ws://localhost:4000/ws
 
 ## Test Logins
 
-No secrets or default admin passwords are hardcoded in the repository. To test both roles locally or in a deployed environment:
+Use the credentials below to test the deployed app, or create a new fan account via `/signup`:
 
-| Role | How to Obtain / Login | Example Local Credentials | Permissions |
+| Role | Email | Password | Permissions |
 | --- | --- | --- | --- |
-| **Fan** (`fan`) | Register via `/signup` or `POST /api/auth/signup` | `fan@krikbuzz.local` / `fan123456` | Predictions, moderated fan chat, "Ask the match" AI |
-| **Admin** (`admin`) | Set `ADMIN_EMAIL` & `ADMIN_PASSWORD` in `backend/.env` (auto-bootstrapped on server startup) or run the seed/promote CLI below | `admin@krikbuzz.local` / `admin123456` | All fan permissions + `POST /api/matches/:id/simulate` and `/api/admin/*` management routes |
+| **Admin** (`admin`) | `admin123@gmail.com` | `admin123` | All fan features + `POST /api/matches/:id/simulate` and `/api/admin/*` management routes |
+| **Fan** (`fan`) | Register any email via `/signup` or `POST /api/auth/signup` | Choose any password (min 6 chars) | Predictions, moderated fan chat, "Ask the match" AI |
 
-### Creating or Promoting an Admin Account
+### Creating or Promoting an Admin Account Locally
+
+For local setups, set `ADMIN_EMAIL` & `ADMIN_PASSWORD` in `backend/.env` (auto-bootstrapped on server startup) or use the CLI:
 
 ```bash
 cd backend
@@ -116,7 +124,7 @@ cd backend
 npm run admin:seed
 
 # Option 2: Promote an already-registered user by email
-npm run admin:promote -- admin@krikbuzz.local
+npm run admin:promote -- admin123@gmail.com
 ```
 
 ## Feature Status
