@@ -14,17 +14,51 @@ export interface AppOptions {
   frontendUrl?: string;
 }
 
+export function normalizeOrigin(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '*') {
+    return trimmed;
+  }
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed;
+  }
+}
+
+export function parseAllowedOrigins(raw?: string): string[] {
+  const source = raw ?? process.env.FRONTEND_URL ?? 'http://localhost:3000';
+  return source
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+}
+
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
-  const frontendUrl = options.frontendUrl ?? process.env.FRONTEND_URL ?? 'http://localhost:3000';
+  const allowedOrigins = parseAllowedOrigins(options.frontendUrl);
+  const allowAll = allowedOrigins.includes('*');
 
-  app.use(helmet());
+  const corsOptions: cors.CorsOptions = {
+    origin(origin, callback) {
+      if (!origin || allowAll || allowedOrigins.includes(normalizeOrigin(origin))) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  };
+
   app.use(
-    cors({
-      origin: frontendUrl,
-      credentials: true,
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
+  app.use(cors(corsOptions));
+  app.options(/.*/, cors(corsOptions));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {

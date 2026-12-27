@@ -11,7 +11,26 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DIRECT_DATABASE_URL: z.string().optional().default(''),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  FRONTEND_URL: z.string().url().default('http://localhost:3000'),
+  FRONTEND_URL: z
+    .string()
+    .default('http://localhost:3000')
+    .refine(
+      (value) =>
+        value
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+          .every((entry) => {
+            if (entry === '*') return true;
+            try {
+              new URL(entry);
+              return true;
+            } catch {
+              return false;
+            }
+          }),
+      { message: 'FRONTEND_URL must be a valid URL or comma-separated list of URLs' },
+    ),
   AI_PROVIDER_API_KEY: z.string().optional().default(''),
 });
 
