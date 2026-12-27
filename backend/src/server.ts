@@ -5,9 +5,13 @@ import { pool } from './db/pool.js';
 import { ballSimulator } from './simulator/ballSimulator.js';
 import { attachRealtimeServers } from './sockets/matchSocket.js';
 
-const app = createApp({ frontendUrl: env.FRONTEND_URL });
+const app = createApp({
+  frontendUrl: env.FRONTEND_URL,
+  corsOrigin: env.CORS_ORIGIN,
+  nodeEnv: env.NODE_ENV,
+});
 const server = http.createServer(app);
-const realtime = attachRealtimeServers(server, env.FRONTEND_URL);
+const realtime = attachRealtimeServers(server, env.FRONTEND_URL, env.CORS_ORIGIN);
 
 app.get("/api/health", (req, res) => {
 

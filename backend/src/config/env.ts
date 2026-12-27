@@ -2,37 +2,93 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { parseAllowedOrigins } from './cors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  DIRECT_DATABASE_URL: z.string().optional().default(''),
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  FRONTEND_URL: z
-    .string()
-    .default('http://localhost:3000')
-    .refine(
-      (value) =>
-        value
-          .split(',')
-          .map((entry) => entry.trim())
-          .filter(Boolean)
-          .every((entry) => {
-            if (entry === '*') return true;
-            try {
-              new URL(entry);
-              return true;
-            } catch {
-              return false;
-            }
-          }),
-      { message: 'FRONTEND_URL must be a valid URL or comma-separated list of URLs' },
-    ),
-  AI_PROVIDER_API_KEY: z.string().optional().default(''),
-});
+function isValidOriginList(value: string): boolean {
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return entries.every((entry) => {
+    if (entry === '*') {
+      return true;
+    }
+    try {
+      new URL(entry);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function containsWildcard(value: string): boolean {
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .includes('*');
+}
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    DIRECT_DATABASE_URL: z.string().optional().default(''),
+    JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+    FRONTEND_URL: z
+      .string()
+      .optional()
+      .default('')
+      .refine(isValidOriginList, {
+        message: 'FRONTEND_URL must be a valid URL or comma-separated list of URLs',
+      }),
+    CORS_ORIGIN: z
+      .string()
+      .optional()
+      .default('')
+      .refine(isValidOriginList, {
+        message: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs',
+      }),
+    AI_PROVIDER_API_KEY: z.string().optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV !== 'production') {
+      return;
+    }
+
+    if (containsWildcard(data.FRONTEND_URL)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['FRONTEND_URL'],
+        message: 'FRONTEND_URL cannot use wildcard "*" in production when credentials are enabled',
+      });
+    }
+
+    if (containsWildcard(data.CORS_ORIGIN)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CORS_ORIGIN'],
+        message: 'CORS_ORIGIN cannot use wildcard "*" in production when credentials are enabled',
+      });
+    }
+
+    const resolvedOrigins = parseAllowedOrigins(data.FRONTEND_URL, {
+      nodeEnv: data.NODE_ENV,
+      corsOrigin: data.CORS_ORIGIN,
+    });
+    if (resolvedOrigins.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['FRONTEND_URL'],
+        message: 'FRONTEND_URL or CORS_ORIGIN must be configured in production',
+      });
+    }
+  });
 
 const parsed = envSchema.safeParse(process.env);
 
@@ -41,4 +97,12 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+const allowedOrigins = parseAllowedOrigins(parsed.data.FRONTEND_URL, {
+  nodeEnv: parsed.data.NODE_ENV,
+  corsOrigin: parsed.data.CORS_ORIGIN,
+});
+
+export const env = {
+  ...parsed.data,
+  ALLOWED_ORIGINS: allowedOrigins,
+};

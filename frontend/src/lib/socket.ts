@@ -1,10 +1,7 @@
-import { API_BASE_URL } from "@/api/client";
+import { getWsBaseUrl } from "@/lib/config";
 
 export function buildMatchWsUrl(matchId: string, since: number, token?: string | null): string {
-  const configured = process.env.NEXT_PUBLIC_WS_URL?.trim();
-  const baseWsUrl =
-    configured ||
-    `${API_BASE_URL.replace(/^http/, "ws")}/ws`;
+  const baseWsUrl = getWsBaseUrl();
 
   const url = new URL(baseWsUrl);
   url.searchParams.set("matchId", matchId);

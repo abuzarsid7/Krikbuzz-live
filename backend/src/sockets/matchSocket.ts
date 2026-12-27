@@ -2,7 +2,7 @@ import type http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import type { Socket } from 'socket.io';
 import { WebSocket, WebSocketServer } from 'ws';
-import { normalizeOrigin, parseAllowedOrigins } from '../app.js';
+import { createOriginValidator } from '../config/cors.js';
 import { verifyAuthToken } from '../services/authService.js';
 import { getBallsSince } from '../services/matchService.js';
 import type { BallEvent, ChatMessageRecord } from '../types/index.js';
@@ -170,14 +170,24 @@ export interface RealtimeServers {
 
 export function attachRealtimeServers(
   server: http.Server,
-  frontendUrl: string,
+  frontendUrl?: string,
+  corsOrigin?: string,
 ): RealtimeServers {
+  const { isOriginAllowed } = createOriginValidator(frontendUrl, { corsOrigin });
+
   // 1. Native WebSocket hub at /ws?matchId=<id>&since=<seq> (PRD Section 9 contract)
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
     const reqUrl = new URL(req.url ?? '/', 'http://localhost');
     if (reqUrl.pathname !== '/ws') {
+      return;
+    }
+
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && !isOriginAllowed(requestOrigin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
       return;
     }
 
@@ -247,16 +257,10 @@ export function attachRealtimeServers(
   });
 
   // 2. Socket.IO server at /socket.io (for socket.io-client frontend support)
-  const allowedOrigins = parseAllowedOrigins(frontendUrl);
-  const allowAll = allowedOrigins.includes('*');
   const io = new SocketIOServer(server, {
     cors: {
       origin(origin, callback) {
-        if (!origin || allowAll || allowedOrigins.includes(normalizeOrigin(origin))) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
+        callback(null, isOriginAllowed(origin));
       },
       credentials: true,
     },

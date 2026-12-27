@@ -1,3 +1,4 @@
+import { API_BASE_URL, getApiBaseUrl } from "@/lib/config";
 import type {
   BallEvent,
   ChatMessageRecord,
@@ -8,8 +9,7 @@ import type {
   PublicUser,
 } from "@/types";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:4000";
+export { API_BASE_URL };
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -45,7 +45,8 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const baseUrl = getApiBaseUrl();
+  const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
