@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { BallEvent, ConnectionStatus, MatchSummary, ScoreboardData } from "@/types";
 import { ConnectionBadge } from "./StatusStates";
 
@@ -8,6 +9,7 @@ interface ScoreboardProps {
   scoreboard: ScoreboardData;
   balls: BallEvent[];
   connectionStatus: ConnectionStatus;
+  actions?: ReactNode;
 }
 
 function getBallChip(ball: BallEvent): { text: string; className: string } {
@@ -56,7 +58,7 @@ function getBallChip(ball: BallEvent): { text: string; className: string } {
   };
 }
 
-export function Scoreboard({ match, scoreboard, balls, connectionStatus }: ScoreboardProps) {
+export function Scoreboard({ match, scoreboard, balls, connectionStatus, actions }: ScoreboardProps) {
   const latestBall = balls[balls.length - 1] ?? null;
   const recentBalls = balls.slice(-12);
 
@@ -74,7 +76,10 @@ export function Scoreboard({ match, scoreboard, balls, connectionStatus }: Score
             {match.title}
           </h1>
         </div>
-        <ConnectionBadge status={connectionStatus} />
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          <ConnectionBadge status={connectionStatus} />
+        </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">

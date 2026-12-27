@@ -78,7 +78,11 @@ interface UseMatchFeedResult {
   appendLocalChat: (msg: ChatMessageRecord) => void;
 }
 
-export function useMatchFeed(matchId: string, token: string | null): UseMatchFeedResult {
+export function useMatchFeed(
+  matchId: string,
+  token: string | null,
+  onLiveBall?: (ball: BallEvent) => void,
+): UseMatchFeedResult {
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessageRecord[]>([]);
@@ -90,6 +94,11 @@ export function useMatchFeed(matchId: string, token: string | null): UseMatchFee
 
   const lastSeqRef = useRef(0);
   const gapRecoveryInFlightRef = useRef(false);
+  const onLiveBallRef = useRef(onLiveBall);
+
+  useEffect(() => {
+    onLiveBallRef.current = onLiveBall;
+  }, [onLiveBall]);
 
   const mergeBalls = useCallback((incoming: BallEvent[]) => {
     if (incoming.length === 0) return;
@@ -216,11 +225,15 @@ export function useMatchFeed(matchId: string, token: string | null): UseMatchFee
           const payload = JSON.parse(String(event.data)) as MatchRealtimeEvent;
 
           if (payload.type === "ball") {
+            const isNewBall = payload.seq > lastSeqRef.current;
             const expectedNext = lastSeqRef.current + 1;
             if (lastSeqRef.current > 0 && payload.seq > expectedNext) {
               void recoverGap(lastSeqRef.current);
             }
             mergeBalls([payload]);
+            if (isNewBall) {
+              onLiveBallRef.current?.(payload);
+            }
           } else if (payload.type === "commentary") {
             setBalls((prev) =>
               prev.map((b) =>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/api/client";
 import { AICommentary } from "@/components/AICommentary";
 import { BallFeed } from "@/components/BallFeed";
@@ -10,8 +10,11 @@ import { Leaderboard } from "@/components/Leaderboard";
 import { Prediction } from "@/components/Prediction";
 import { Scoreboard } from "@/components/Scoreboard";
 import { ErrorBanner, LoadingCard } from "@/components/StatusStates";
+import { WicketAlertToggle, WicketToast } from "@/components/WicketAlerts";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useMatchFeed } from "@/hooks/useMatchFeed";
+import { useWicketNotifications } from "@/hooks/useWicketNotifications";
+import type { BallEvent } from "@/types";
 
 type MobileTab = "feed" | "predict" | "chat" | "ai" | "ranks";
 
@@ -35,6 +38,11 @@ export default function MatchCentrePage() {
         ? "ai"
         : "feed";
   const { user, token } = useAuth();
+  const notifyWicketRef = useRef<(ball: BallEvent) => void>(() => {});
+  const handleLiveBall = useCallback((ball: BallEvent) => {
+    notifyWicketRef.current(ball);
+  }, []);
+
   const {
     match,
     balls,
@@ -46,7 +54,13 @@ export default function MatchCentrePage() {
     error,
     retry,
     appendLocalChat,
-  } = useMatchFeed(matchId, token);
+  } = useMatchFeed(matchId, token, handleLiveBall);
+
+  const wicketAlerts = useWicketNotifications(matchId, match?.title);
+
+  useEffect(() => {
+    notifyWicketRef.current = wicketAlerts.notifyIfWicket;
+  }, [wicketAlerts.notifyIfWicket]);
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
   const [simStatus, setSimStatus] = useState<string | null>(null);
@@ -88,7 +102,30 @@ export default function MatchCentrePage() {
         scoreboard={scoreboard}
         balls={balls}
         connectionStatus={connectionStatus}
+        actions={
+          <WicketAlertToggle
+            enabled={wicketAlerts.enabled}
+            permission={wicketAlerts.permission}
+            onToggle={() => void wicketAlerts.toggle()}
+          />
+        }
       />
+
+      {wicketAlerts.statusMessage && (
+        <p
+          role="status"
+          className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-xs text-slate-300"
+        >
+          {wicketAlerts.statusMessage}
+        </p>
+      )}
+
+      {wicketAlerts.activeAlert && (
+        <WicketToast
+          alert={wicketAlerts.activeAlert}
+          onDismiss={wicketAlerts.dismissAlert}
+        />
+      )}
 
       {connectionStatus === "offline" && (
         <ErrorBanner
