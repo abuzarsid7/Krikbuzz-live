@@ -95,9 +95,11 @@ export async function getScoreboardForMatch(
   }>(
     `SELECT seq, innings, batter_runs, extras, extra_type, is_wicket, is_legal
      FROM balls
-     WHERE match_id = $1 AND innings = $2
+     WHERE match_id = $1 AND innings = $2 AND seq <= $3
      ORDER BY seq ASC`,
-    [matchId, targetInnings],
+    // Bound by the match row's last_seq so the snapshot is consistent with the
+    // returned `lastSeq`: clients apply only balls with seq > lastSeq as deltas.
+    [matchId, targetInnings, match.last_seq],
   );
 
   const scoreboard = calculateScoreboard(

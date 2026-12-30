@@ -161,7 +161,12 @@ sequenceDiagram
     Hub-->>Client: 6. Stream subsequent live balls (seq=14, 15, ...)
 ```
 
-On the frontend (`useMatchFeed`), incoming ball events are merged into a `seq`-indexed map, ignoring already-applied sequence numbers so reconnects are completely idempotent.
+On the frontend (`useMatchFeed`), initial page loads use **fast snapshot + bounded tail hydration** instead of replaying a match's entire history from `seq = 0`:
+
+1. Fetch the authoritative match snapshot (`GET /api/matches/:id`), which returns `lastSeq` (`S`) and a scoreboard computed from stored balls bounded by `seq <= S`.
+2. Fetch only the recent tail (`GET /api/matches/:id/balls?since=max(0, S - 120)&limit=120`) in parallel with recent chat messages.
+3. Open `/ws?matchId=<id>&since=<latestSeqReceived>` so only balls emitted after hydration are replayed, followed by live deliveries.
+4. Apply subsequent balls incrementally to the scoreboard snapshot (`applyBallsToScoreboard`, idempotent by `seq` and resetting on innings rollover), batch WebSocket frames per animation frame, cap in-memory balls to the latest 300 (`mergeBallsBounded`), and only fire live wicket alerts for balls with `seq > hydratedSeq`. Reconnects after a network drop still send the client's last received `seq` so every missed ball is replayed in order.
 
 ---
 

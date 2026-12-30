@@ -88,6 +88,53 @@ describe('Step 11 — Atomic ball sequencing & persist-before-broadcast', () => 
     }
   });
 
+  it('never counts balls with seq > matches.last_seq in scoreboard snapshots', async () => {
+    const snapMatchId = `snap-test-${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
+    await pool.query(
+      `INSERT INTO matches (id, title, status, current_innings, last_seq)
+       VALUES ($1, 'Snapshot Consistency Match', 'live', 1, 0)`,
+      [snapMatchId],
+    );
+
+    try {
+      await persistBall({
+        matchId: snapMatchId,
+        innings: 1,
+        over: 0,
+        ballInOver: 1,
+        batter: 'V. Kohli',
+        bowler: 'M. Starc',
+        runs: 4,
+        extras: 0,
+        extraType: null,
+        isWicket: false,
+      });
+      await persistBall({
+        matchId: snapMatchId,
+        innings: 1,
+        over: 0,
+        ballInOver: 2,
+        batter: 'V. Kohli',
+        bowler: 'M. Starc',
+        runs: 6,
+        extras: 0,
+        extraType: null,
+        isWicket: false,
+      });
+
+      // Simulate a concurrent write where seq=2 exists in balls while matches.last_seq read was 1
+      await pool.query(`UPDATE matches SET last_seq = 1 WHERE id = $1`, [snapMatchId]);
+
+      const scoreboard = await getScoreboardForMatch(snapMatchId, 1);
+      assert.equal(scoreboard.lastSeq, 1);
+      assert.equal(scoreboard.runs, 4);
+      assert.equal(scoreboard.legalBalls, 1);
+      assert.equal(scoreboard.overs, '0.1');
+    } finally {
+      await pool.query(`DELETE FROM matches WHERE id = $1`, [snapMatchId]);
+    }
+  });
+
   it('never broadcasts when persistence fails', async () => {
     let broadcastCount = 0;
     const missingMatchId = `missing-${Date.now()}`;

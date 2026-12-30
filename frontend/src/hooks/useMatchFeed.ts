@@ -1,7 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
+import {
+  applyBallsToScoreboard,
+  mergeBallsBounded,
+  RECENT_BALL_WINDOW,
+} from "@/lib/ballFeed";
 import { buildMatchWsUrl } from "@/lib/socket";
 import type {
   BallEvent,
@@ -11,59 +16,6 @@ import type {
   MatchSummary,
   ScoreboardData,
 } from "@/types";
-
-function computeScoreboardFromBalls(
-  matchId: string,
-  balls: BallEvent[],
-  fallback?: ScoreboardData,
-): ScoreboardData {
-  if (balls.length === 0) {
-    return (
-      fallback ?? {
-        matchId,
-        innings: 1,
-        runs: 0,
-        wickets: 0,
-        legalBalls: 0,
-        overs: "0.0",
-        runRate: 0,
-        lastSeq: 0,
-      }
-    );
-  }
-
-  let latestInnings = 1;
-  let lastSeq = 0;
-  for (const ball of balls) {
-    if (ball.innings > latestInnings) latestInnings = ball.innings;
-    if (ball.seq > lastSeq) lastSeq = ball.seq;
-  }
-
-  let runs = 0;
-  let wickets = 0;
-  let legalBalls = 0;
-
-  for (const ball of balls) {
-    if (ball.innings !== latestInnings) continue;
-    runs += ball.runs + ball.extras;
-    if (ball.isWicket) wickets += 1;
-    if (ball.isLegal) legalBalls += 1;
-  }
-
-  const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
-  const runRate = legalBalls > 0 ? Number(((runs * 6) / legalBalls).toFixed(2)) : 0;
-
-  return {
-    matchId,
-    innings: latestInnings,
-    runs,
-    wickets,
-    legalBalls,
-    overs,
-    runRate,
-    lastSeq,
-  };
-}
 
 interface UseMatchFeedResult {
   match: MatchSummary | null;
@@ -85,6 +37,7 @@ export function useMatchFeed(
 ): UseMatchFeedResult {
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
+  const [scoreboard, setScoreboard] = useState<ScoreboardData | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessageRecord[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("connecting");
   const [leaderboardVersion, setLeaderboardVersion] = useState(0);
@@ -92,37 +45,53 @@ export function useMatchFeed(
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Highest seq received (hydrated or via WebSocket); used for `since` on (re)connect.
   const lastSeqRef = useRef(0);
+  // Highest seq known at hydration time; only balls after it count as "live" for alerts.
+  const hydratedSeqRef = useRef(0);
   const gapRecoveryInFlightRef = useRef(false);
   const onLiveBallRef = useRef(onLiveBall);
+  // Incoming balls are queued and applied once per animation frame so a long
+  // reconnect replay costs one render instead of one render per ball.
+  const pendingBallsRef = useRef<BallEvent[]>([]);
+  const flushHandleRef = useRef<number | null>(null);
 
   useEffect(() => {
     onLiveBallRef.current = onLiveBall;
   }, [onLiveBall]);
 
-  const mergeBalls = useCallback((incoming: BallEvent[]) => {
-    if (incoming.length === 0) return;
+  const flushPendingBalls = useCallback(() => {
+    flushHandleRef.current = null;
+    const batch = pendingBallsRef.current;
+    if (batch.length === 0) return;
+    pendingBallsRef.current = [];
 
-    setBalls((prev) => {
-      const bySeq = new Map<number, BallEvent>();
-      for (const b of prev) {
-        bySeq.set(b.seq, b);
-      }
-      for (const b of incoming) {
-        const existing = bySeq.get(b.seq);
-        bySeq.set(b.seq, {
-          ...b,
-          commentary: b.commentary ?? existing?.commentary ?? null,
-        });
-      }
-      const sorted = Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
-      const latest = sorted[sorted.length - 1];
-      if (latest && latest.seq > lastSeqRef.current) {
-        lastSeqRef.current = latest.seq;
-      }
-      return sorted;
-    });
+    setBalls((prev) => mergeBallsBounded(prev, batch));
+    setScoreboard((prev) => (prev ? applyBallsToScoreboard(prev, batch) : prev));
   }, []);
+
+  const cancelScheduledFlush = useCallback(() => {
+    if (flushHandleRef.current !== null) {
+      cancelAnimationFrame(flushHandleRef.current);
+      flushHandleRef.current = null;
+    }
+  }, []);
+
+  const enqueueBalls = useCallback(
+    (incoming: BallEvent[]) => {
+      if (incoming.length === 0) return;
+      for (const ball of incoming) {
+        if (ball.seq > lastSeqRef.current) {
+          lastSeqRef.current = ball.seq;
+        }
+      }
+      pendingBallsRef.current.push(...incoming);
+      if (flushHandleRef.current === null) {
+        flushHandleRef.current = requestAnimationFrame(flushPendingBalls);
+      }
+    },
+    [flushPendingBalls],
+  );
 
   const appendLocalChat = useCallback((msg: ChatMessageRecord) => {
     setChatMessages((prev) => {
@@ -139,23 +108,36 @@ export function useMatchFeed(
     setReloadKey((k) => k + 1);
   }, []);
 
-  // 1. Initial REST hydration (match + balls + chat)
+  // 1. Initial REST hydration: authoritative snapshot (lastSeq + scoreboard) first,
+  //    then only a bounded tail of recent balls instead of the full match history.
   useEffect(() => {
     let active = true;
     lastSeqRef.current = 0;
+    hydratedSeqRef.current = 0;
+    pendingBallsRef.current = [];
+    cancelScheduledFlush();
 
-    Promise.all([
-      api.getMatch(matchId),
-      api.getBalls(matchId, 0, 500),
-      api.getChatMessages(matchId, 50),
-    ])
-      .then(([matchRes, ballsRes, chatRes]) => {
+    const loadSnapshotAndTail = async () => {
+      const { match: snapshot } = await api.getMatch(matchId);
+      const since = Math.max(0, snapshot.lastSeq - RECENT_BALL_WINDOW);
+      const { balls: recentBalls } = await api.getBalls(matchId, since, RECENT_BALL_WINDOW);
+      return { snapshot, recentBalls };
+    };
+
+    Promise.all([loadSnapshotAndTail(), api.getChatMessages(matchId, 50)])
+      .then(([{ snapshot, recentBalls }, chatRes]) => {
         if (!active) return;
+        const latestSeq = Math.max(
+          snapshot.lastSeq,
+          recentBalls[recentBalls.length - 1]?.seq ?? 0,
+        );
+        lastSeqRef.current = latestSeq;
+        hydratedSeqRef.current = latestSeq;
+
         setError(null);
-        setMatch(matchRes.match);
-        setBalls(ballsRes.balls);
-        const latest = ballsRes.balls[ballsRes.balls.length - 1];
-        lastSeqRef.current = latest?.seq ?? 0;
+        setMatch(snapshot);
+        setBalls(mergeBallsBounded([], recentBalls));
+        setScoreboard(applyBallsToScoreboard(snapshot.scoreboard, recentBalls));
         setChatMessages(chatRes.messages);
       })
       .catch((err: unknown) => {
@@ -168,8 +150,9 @@ export function useMatchFeed(
 
     return () => {
       active = false;
+      cancelScheduledFlush();
     };
-  }, [matchId, reloadKey]);
+  }, [matchId, reloadKey, cancelScheduledFlush]);
 
   // 2. WebSocket live subscription + sequence-aware reconnect recovery
   useEffect(() => {
@@ -188,7 +171,7 @@ export function useMatchFeed(
       try {
         const res = await api.getBalls(matchId, sinceSeq, 500);
         if (!disposed) {
-          mergeBalls(res.balls);
+          enqueueBalls(res.balls);
         }
       } catch {
         // Next reconnect will replay any missed balls
@@ -230,11 +213,17 @@ export function useMatchFeed(
             if (lastSeqRef.current > 0 && payload.seq > expectedNext) {
               void recoverGap(lastSeqRef.current);
             }
-            mergeBalls([payload]);
-            if (isNewBall) {
+            enqueueBalls([payload]);
+            // Alert immediately (even if the tab is hidden and rendering is deferred),
+            // but never for historical balls that predate this page load.
+            if (isNewBall && payload.seq > hydratedSeqRef.current) {
               onLiveBallRef.current?.(payload);
             }
           } else if (payload.type === "commentary") {
+            const queued = pendingBallsRef.current.find((b) => b.seq === payload.ballSeq);
+            if (queued) {
+              queued.commentary = payload.text;
+            }
             setBalls((prev) =>
               prev.map((b) =>
                 b.seq === payload.ballSeq ? { ...b, commentary: payload.text } : b,
@@ -292,12 +281,7 @@ export function useMatchFeed(
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [matchId, token, isLoading, error, mergeBalls, appendLocalChat]);
-
-  const scoreboard = useMemo(
-    () => (match ? computeScoreboardFromBalls(match.id, balls, match.scoreboard) : null),
-    [match, balls],
-  );
+  }, [matchId, token, isLoading, error, enqueueBalls, appendLocalChat]);
 
   return {
     match,
